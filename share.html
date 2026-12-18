@@ -1,0 +1,230 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DMZ.PG | Share Albums</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080808;color:white;font-family:Arial,sans-serif;padding:25px}
+main{max-width:850px;margin:35px auto}
+a{color:#aaa;text-decoration:none;font-size:13px}
+h1{letter-spacing:3px}
+.sub{color:#888;font-size:14px}
+.panel{background:#121212;border:1px solid #292929;border-radius:13px;padding:22px;margin-top:22px}
+select{width:100%;padding:14px;background:#080808;color:white;border:1px solid #333;border-radius:8px;margin-top:10px}
+button{padding:13px 17px;border:0;border-radius:7px;font-weight:bold;cursor:pointer}
+.primary{background:white;color:black}
+.secondary{background:#303030;color:white}
+#qrArea{display:none;text-align:center;margin-top:25px}
+#qrcode{background:white;padding:15px;display:inline-block;border-radius:10px}
+#qrcode img,#qrcode canvas{display:block}
+#link{background:#080808;border:1px solid #333;padding:13px;border-radius:7px;overflow-wrap:anywhere;font-size:13px;margin:15px 0;color:#ddd}
+.actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:15px}
+#message{font-size:13px;color:#bbb;margin-top:15px;line-height:1.6}
+@media(max-width:500px){body{padding:16px}.panel{padding:17px}}
+</style>
+</head>
+
+<body>
+<main>
+
+<a href="./dashboard.html">← BACK TO DASHBOARD</a>
+
+<h1>SHARE ALBUM</h1>
+<p class="sub">Generate album links and downloadable QR codes.</p>
+
+<section class="panel">
+<label>SELECT ALBUM</label>
+<select id="album">
+<option value="">Loading albums...</option>
+</select>
+
+<div id="message"></div>
+</section>
+
+<section class="panel" id="qrArea">
+
+<h2 id="albumTitle">ALBUM</h2>
+<p class="sub" id="albumDate"></p>
+
+<div id="qrcode"></div>
+
+<div id="link"></div>
+
+<div class="actions">
+<button class="primary" id="copy">COPY LINK</button>
+<button class="secondary" id="download">DOWNLOAD QR PNG</button>
+<button class="secondary" id="share">SHARE</button>
+</div>
+
+<p class="sub" id="statusNote"></p>
+
+</section>
+</main>
+
+<script type="module">
+import { supabase } from "./supabase.js";
+
+const $ = id => document.getElementById(id);
+
+let albums = [];
+let currentLink = "";
+let qrReady = false;
+
+async function init() {
+  const {data:{user},error:authError} =
+    await supabase.auth.getUser();
+
+  if(authError || !user) {
+    location.href = "./admin.html";
+    return;
+  }
+
+  const {data,error} = await supabase
+    .from("albums")
+    .select("id,title,event_date,slug,is_published,status")
+    .order("created_at",{ascending:false});
+
+  if(error) {
+    $("message").textContent = "Error: " + error.message;
+    return;
+  }
+
+  albums = data || [];
+
+  $("album").innerHTML =
+    '<option value="">Choose an album</option>';
+
+  albums.forEach(album => {
+    const option = document.createElement("option");
+    option.value = album.id;
+    option.textContent = album.title + " — " + album.event_date;
+    $("album").appendChild(option);
+  });
+
+  if(!albums.length) {
+    $("message").textContent = "No albums found.";
+  }
+}
+
+$("album").addEventListener("change", () => {
+  const album = albums.find(a => a.id === $("album").value);
+
+  $("qrArea").style.display = "none";
+  $("qrcode").innerHTML = "";
+  qrReady = false;
+
+  if(!album) return;
+
+  if(!album.slug) {
+    $("message").textContent = "This album has no link name.";
+    return;
+  }
+
+  const base = window.location.origin;
+
+  currentLink =
+    base + "/gallery.html?album=" +
+    encodeURIComponent(album.slug);
+
+  $("albumTitle").textContent = album.title;
+  $("albumDate").textContent = album.event_date;
+  $("link").textContent = currentLink;
+
+  $("statusNote").textContent =
+    album.is_published
+      ? "Published album"
+      : "Draft album — publish it before sharing with visitors.";
+
+  $("qrArea").style.display = "block";
+
+  if(typeof QRCode === "undefined") {
+    $("message").textContent = "QR library failed to load. Refresh the page.";
+    return;
+  }
+
+  new QRCode($("qrcode"), {
+    text:currentLink,
+    width:220,
+    height:220,
+    colorDark:"#000000",
+    colorLight:"#ffffff",
+    correctLevel:QRCode.CorrectLevel.H
+  });
+
+  qrReady = true;
+  $("message").textContent = "Share link and QR code generated!";
+});
+
+$("copy").addEventListener("click", async () => {
+  if(!currentLink) return;
+
+  try {
+    await navigator.clipboard.writeText(currentLink);
+    $("message").textContent = "Album link copied!";
+  } catch(error) {
+    $("message").textContent =
+      "Unable to copy automatically. Copy the link manually.";
+  }
+});
+
+$("download").addEventListener("click", () => {
+  if(!qrReady) return;
+
+  const canvas = $("qrcode").querySelector("canvas");
+  const img = $("qrcode").querySelector("img");
+
+  let imageData;
+
+  if(canvas) {
+    imageData = canvas.toDataURL("image/png");
+  } else if(img && img.complete) {
+    const canvas2 = document.createElement("canvas");
+    canvas2.width = 220;
+    canvas2.height = 220;
+    const ctx = canvas2.getContext("2d");
+    ctx.drawImage(img,0,0,220,220);
+    imageData = canvas2.toDataURL("image/png");
+  }
+
+  if(!imageData) {
+    $("message").textContent = "QR code is not ready yet.";
+    return;
+  }
+
+  const a = document.createElement("a");
+  a.href = imageData;
+  a.download = "DMZ-PG-QR.png";
+  a.click();
+});
+
+$("share").addEventListener("click", async () => {
+  if(!currentLink) return;
+
+  if(navigator.share) {
+    try {
+      await navigator.share({
+        title:"DMZ.PG | " + $("albumTitle").textContent,
+        text:"View your event photographs:",
+        url:currentLink
+      });
+    } catch(error) {
+      if(error.name !== "AbortError") {
+        $("message").textContent = error.message;
+      }
+    }
+  } else {
+    await navigator.clipboard.writeText(currentLink);
+    $("message").textContent = "Link copied. Ready to share!";
+  }
+});
+
+init();
+</script>
+</body>
+</html>
