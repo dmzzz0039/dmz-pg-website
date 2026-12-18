@@ -12,6 +12,7 @@ body{margin:0;background:#080808;color:#fff;font-family:Arial,sans-serif}
 header{padding:22px 7%;border-bottom:1px solid #252525;display:flex;justify-content:space-between;align-items:center}
 .logo{font-size:21px;letter-spacing:4px;font-weight:bold}
 button{cursor:pointer;border:0;padding:12px 18px;border-radius:7px;font-weight:bold}
+button:disabled{opacity:.5;cursor:not-allowed}
 .logout{background:#222;color:white}
 main{max-width:1100px;margin:55px auto;padding:0 22px}
 h1{font-size:32px;letter-spacing:1px}
@@ -23,69 +24,85 @@ h1{font-size:32px;letter-spacing:1px}
 .panel{background:#111;border:1px solid #292929;border-radius:12px;padding:25px;margin-top:25px}
 .panelhead{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .primary{background:white;color:black}
-input{width:100%;padding:14px;background:#080808;color:white;border:1px solid #333;border-radius:7px;margin:9px 0 18px}
+input,select{width:100%;padding:14px;background:#080808;color:white;border:1px solid #333;border-radius:7px;margin:9px 0 18px}
 label{font-size:13px;color:#aaa}
-.album{padding:17px 0;border-bottom:1px solid #292929}
+.album{padding:20px 0;border-bottom:1px solid #292929}
 .album:last-child{border:0}
 .album small{color:#888}
+.album-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
+.album-actions select{width:auto;min-width:150px;margin:0}
+.save{background:#333;color:white}
+.delete{background:#4b1717;color:#fff}
+.status{display:inline-block;padding:5px 9px;border-radius:5px;background:#252525;font-size:11px;margin-top:10px}
 #formArea{display:none;margin-top:25px}
-#message{font-size:13px;color:#ccc;margin-top:15px;overflow-wrap:anywhere}
-@media(max-width:600px){.stats{flex-direction:column}.panelhead{align-items:flex-start;flex-direction:column}header{padding:18px 5%}}
+#message{font-size:13px;color:#ccc;margin-top:15px;overflow-wrap:anywhere;line-height:1.6}
+@media(max-width:600px){
+.stats{flex-direction:column}
+.panelhead{align-items:flex-start;flex-direction:column}
+header{padding:18px 5%}
+}
 </style>
 </head>
 
 <body>
 
 <header>
-  <div class="logo">DMZ.PG</div>
-  <button class="logout" id="logout">SIGN OUT</button>
+<div class="logo">DMZ.PG</div>
+<button class="logout" id="logout">SIGN OUT</button>
 </header>
 
 <main>
-  <h1>Dashboard</h1>
-  <p class="sub">Welcome to your photography management workspace.</p>
+<h1>Dashboard</h1>
+<p class="sub">Welcome to your photography management workspace.</p>
 
-  <div class="stats">
-    <div class="stat">
-      <small>TOTAL ALBUMS</small>
-      <h2 id="albumCount">—</h2>
-    </div>
-    <div class="stat">
-      <small>ACCOUNT</small>
-      <h2 style="font-size:15px" id="account">Loading...</h2>
-    </div>
-  </div>
+<div class="stats">
+<div class="stat">
+<small>TOTAL ALBUMS</small>
+<h2 id="albumCount">—</h2>
+</div>
+<div class="stat">
+<small>ACCOUNT</small>
+<h2 style="font-size:15px" id="account">Loading...</h2>
+</div>
+</div>
 
-  <section class="panel">
-    <div class="panelhead">
-      <div>
-        <h2>Photo Albums</h2>
-        <p class="sub">Manage your photography events.</p>
-      </div>
-      <button class="primary" id="newAlbum">+ NEW ALBUM</button>
-    </div>
+<section class="panel">
 
-    <div id="formArea">
-      <h3>Create New Album</h3>
-      <form id="albumForm">
-        <label>EVENT TITLE</label>
-        <input id="title" placeholder="e.g. Perauk Sarong 2026" required>
+<div class="panelhead">
+<div>
+<h2>Photo Albums</h2>
+<p class="sub">Manage your photography events.</p>
+</div>
+<button class="primary" id="newAlbum">+ NEW ALBUM</button>
+</div>
 
-        <label>EVENT DATE</label>
-        <input id="date" type="date" required>
+<div id="formArea">
+<h3>Create New Album</h3>
 
-        <label>ALBUM LINK NAME</label>
-        <input id="slug" placeholder="perauk-sarong-2026" required pattern="[a-z0-9-]+" title="Use lowercase letters, numbers and hyphens only">
+<form id="albumForm">
 
-        <button class="primary" id="createButton" type="submit">CREATE ALBUM</button>
-      </form>
-      <div id="message"></div>
-    </div>
+<label>EVENT TITLE</label>
+<input id="title" placeholder="e.g. Perauk Sarong 2026" required>
 
-    <div id="albumList" style="margin-top:25px">
-      Loading albums...
-    </div>
-  </section>
+<label>EVENT DATE</label>
+<input id="date" type="date" required>
+
+<label>ALBUM LINK NAME</label>
+<input id="slug" placeholder="perauk-sarong-2026" required
+pattern="[a-z0-9-]+"
+title="Use lowercase letters, numbers and hyphens only">
+
+<button class="primary" id="createButton" type="submit">CREATE ALBUM</button>
+</form>
+
+<div id="message"></div>
+</div>
+
+<div id="albumList" style="margin-top:25px">
+Loading albums...
+</div>
+
+</section>
 </main>
 
 <script type="module">
@@ -106,9 +123,11 @@ async function start() {
 }
 
 async function loadAlbums() {
+  $("albumList").textContent = "Loading albums...";
+
   const {data,error} = await supabase
     .from("albums")
-    .select("id,title,event_date,slug,is_published,allow_download")
+    .select("id,title,event_date,slug,is_published,allow_download,status")
     .order("created_at",{ascending:false});
 
   if(error) {
@@ -139,7 +158,123 @@ async function loadAlbums() {
       album.event_date + " • /" + album.slug +
       " • " + (album.is_published ? "Published" : "Draft");
 
-    item.append(title,details);
+    const status = document.createElement("div");
+    status.className = "status";
+    status.textContent = album.status || "ACTIVE";
+
+    const actions = document.createElement("div");
+    actions.className = "album-actions";
+
+    const statusSelect = document.createElement("select");
+
+    ["ACTIVE","COMPLETED","ARCHIVED"].forEach(value => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      statusSelect.appendChild(option);
+    });
+
+    statusSelect.value = album.status || "ACTIVE";
+
+    const saveButton = document.createElement("button");
+    saveButton.className = "save";
+    saveButton.textContent = "SAVE STATUS";
+
+    saveButton.addEventListener("click", async () => {
+      saveButton.disabled = true;
+      saveButton.textContent = "SAVING...";
+
+      const {error} = await supabase
+        .from("albums")
+        .update({status:statusSelect.value})
+        .eq("id",album.id);
+
+      if(error) {
+        alert("Unable to update status: " + error.message);
+      } else {
+        alert("Album status updated!");
+        await loadAlbums();
+      }
+
+      saveButton.disabled = false;
+      saveButton.textContent = "SAVE STATUS";
+    });
+
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "delete";
+    deleteButton.textContent = "DELETE ALBUM";
+
+    deleteButton.addEventListener("click", async () => {
+      const confirmed = confirm(
+        'PERMANENTLY DELETE "' + album.title + '"?\n\n' +
+        "All original photos and watermarked photos in this album will be deleted.\n\n" +
+        "This action cannot be undone."
+      );
+
+      if(!confirmed) return;
+
+      deleteButton.disabled = true;
+      deleteButton.textContent = "DELETING...";
+
+      try {
+        // Get all photo storage paths
+        const {data:photos,error:photoError} = await supabase
+          .from("photos")
+          .select("id,original_path,watermarked_path")
+          .eq("album_id",album.id);
+
+        if(photoError) throw photoError;
+
+        const paths = [];
+
+        (photos || []).forEach(photo => {
+          if(photo.original_path) paths.push(photo.original_path);
+          if(photo.watermarked_path) paths.push(photo.watermarked_path);
+        });
+
+        // Remove stored files in batches
+        for(let i = 0; i < paths.length; i += 100) {
+          const batch = paths.slice(i,i + 100);
+
+          const {error:storageError} = await supabase.storage
+            .from("dmz-photos")
+            .remove(batch);
+
+          if(storageError) throw storageError;
+        }
+
+        // Delete photo database records
+        const {error:deletePhotosError} = await supabase
+          .from("photos")
+          .delete()
+          .eq("album_id",album.id);
+
+        if(deletePhotosError) throw deletePhotosError;
+
+        // Delete album record
+        const {error:deleteAlbumError} = await supabase
+          .from("albums")
+          .delete()
+          .eq("id",album.id);
+
+        if(deleteAlbumError) throw deleteAlbumError;
+
+        alert("Album and its photos deleted successfully!");
+        await loadAlbums();
+
+      } catch(error) {
+        alert(
+          "Delete stopped: " + error.message +
+          "\n\nSome files may already have been deleted. Check Supabase before trying again."
+        );
+
+        deleteButton.disabled = false;
+        deleteButton.textContent = "DELETE ALBUM";
+      }
+    });
+
+    actions.append(statusSelect,saveButton,deleteButton);
+    item.append(title,details,status,actions);
     $("albumList").appendChild(item);
   });
 }
@@ -168,12 +303,13 @@ $("albumForm").addEventListener("submit", async event => {
     }
 
     const {error} = await supabase.from("albums").insert({
-      owner_id: user.id,
-      title: $("title").value.trim(),
-      event_date: $("date").value,
-      slug: $("slug").value.trim().toLowerCase(),
-      is_published: false,
-      allow_download: true
+      owner_id:user.id,
+      title:$("title").value.trim(),
+      event_date:$("date").value,
+      slug:$("slug").value.trim().toLowerCase(),
+      is_published:false,
+      allow_download:true,
+      status:"ACTIVE"
     });
 
     if(error) throw error;
