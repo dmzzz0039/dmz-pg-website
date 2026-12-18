@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DMZ.PG | Photo Upload</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:25px;background:#080808;color:white;font-family:Arial,sans-serif}
@@ -16,17 +17,20 @@ label{display:block;color:#aaa;font-size:13px;margin:20px 0 9px}
 select,input{width:100%;padding:14px;background:#080808;color:white;border:1px solid #333;border-radius:8px}
 button{padding:14px 20px;background:white;color:black;border:0;border-radius:8px;font-weight:bold;cursor:pointer;margin-top:20px}
 button:disabled{opacity:.5}
-#message{margin-top:18px;font-size:13px;overflow-wrap:anywhere}
+#message{margin-top:18px;font-size:13px;overflow-wrap:anywhere;line-height:1.7}
 a{color:#aaa;font-size:13px}
 </style>
 </head>
+
 <body>
 <main>
 <a href="./dashboard.html">← BACK TO DASHBOARD</a>
+
 <h1>PHOTO UPLOAD</h1>
 <p>Upload original event photographs to your private album storage.</p>
 
 <section class="panel">
+
 <label>SELECT ALBUM</label>
 <select id="album">
 <option value="">Loading albums...</option>
@@ -36,8 +40,10 @@ a{color:#aaa;font-size:13px}
 <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple>
 
 <p>JPEG, PNG and WebP images are supported.</p>
+
 <button id="upload">UPLOAD PHOTOS</button>
 <div id="message"></div>
+
 </section>
 </main>
 
@@ -83,6 +89,7 @@ async function init() {
 }
 
 button.addEventListener("click", async () => {
+
   const albumId = albumSelect.value;
   const files = Array.from(photoInput.files);
 
@@ -107,51 +114,97 @@ button.addEventListener("click", async () => {
   button.disabled = true;
 
   let completed = 0;
-  const uploadedPaths = [];
+  let watermarkFailed = 0;
 
   try {
+
     for(const file of files) {
+
       message.textContent =
-        "Uploading " + (completed + 1) + " of " + files.length + "...";
+        "Uploading original " + (completed + 1) + " of " + files.length + "...";
 
       const extension = file.name.split(".").pop().toLowerCase();
       const filename = crypto.randomUUID() + "." + extension;
-      const path = currentUser.id + "/originals/" + albumId + "/" + filename;
 
+      const path =
+        currentUser.id + "/originals/" + albumId + "/" + filename;
+
+      // 1. Upload original photo
       const {error:uploadError} = await supabase.storage
         .from("dmz-photos")
-        .upload(path,file,{contentType:file.type,upsert:false});
+        .upload(path,file,{
+          contentType:file.type,
+          upsert:false
+        });
 
       if(uploadError) throw uploadError;
 
-      uploadedPaths.push(path);
-
-      const {error:dbError} = await supabase
+      // 2. Save photo record and retrieve its ID
+      const {data:photo,error:dbError} = await supabase
         .from("photos")
         .insert({
           album_id:albumId,
           original_path:path,
           watermarked_path:null,
           file_name:file.name
+        })
+        .select("id")
+        .single();
+
+      if(dbError) {
+        throw new Error(
+          "Original uploaded, but database record failed: " + dbError.message
+        );
+      }
+
+      // 3. Generate watermark using Edge Function
+      message.textContent =
+        "Applying DMZ.PG watermark " + (completed + 1) + " of " + files.length + "...";
+
+      const {data:watermarkResult,error:watermarkError} =
+        await supabase.functions.invoke("watermark-photo",{
+          body:{
+            photoId:photo.id
+          }
         });
 
-      if(dbError) throw dbError;
+      if(watermarkError || !watermarkResult?.success) {
+        watermarkFailed++;
+
+        console.error(
+          "Watermark error:",
+          watermarkError || watermarkResult
+        );
+      }
 
       completed++;
     }
 
-    message.textContent =
-      "Successfully uploaded " + completed + " photo(s)!";
+    if(watermarkFailed === 0) {
+      message.textContent =
+        "SUCCESS! " + completed +
+        " photo(s) uploaded and watermarked © DMZ.PG.";
+    } else {
+      message.textContent =
+        completed + " original photo(s) uploaded. " +
+        watermarkFailed +
+        " watermark(s) failed. Check the Edge Function logs.";
+    }
 
     photoInput.value = "";
 
   } catch(error) {
+
     message.textContent =
       "Upload stopped: " + error.message +
       ". Some earlier photos may already have uploaded.";
 
+    console.error(error);
+
   } finally {
+
     button.disabled = false;
+
   }
 });
 
