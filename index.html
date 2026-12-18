@@ -329,11 +329,10 @@ footer {
   <span>CAPTURING MOMENTS, KEEPING MEMORIES.</span>
 </footer>
 
-<script>
-document.getElementById("claimForm").addEventListener("submit", function(event) {
-  event.preventDefault();
-  alert("Thank you! The secure photo gallery system is coming soon.");
-});
+<script type="module">
+import { supabase } from "./supabase.js.";
+
+console.log("DMZ.PG Supabase connected!");
 </script>
 
 </body>
